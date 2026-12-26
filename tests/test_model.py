@@ -2,10 +2,10 @@
 
 from typing import Annotated
 
-from pydantic import ValidationError
 import pytest
 
 from xivapy.model import Model, FieldMapping, QueryField
+from xivapy.query import QueryDescriptor
 from xivapy.types import LangDict
 
 
@@ -323,3 +323,26 @@ def test_queryfield_mappings_private():
     assert not hasattr(Test, '_queryfield_mappings')  # old name
     assert hasattr(Test, '__queryfield_mappings__')
     assert hasattr(Test, '__querydescriptor_mappings__')
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_querydescriptor_clobbering():
+    """Based on a pydantic quirk, our method of creating custom querydescriptors creates issues."""
+
+    class Parent(Model):
+        id: QueryField[int] = QueryField(FieldMapping('row_id'))
+
+    class Child(Parent):
+        category_id: QueryField[int] = QueryField(
+            FieldMapping('ContentUICategory', raw=True)
+        )
+
+    child = Child.model_validate(
+        {
+            'row_id': 44,
+            'ContentUICategory@as(raw)': 12,
+        }
+    )
+    assert not isinstance(child.id, QueryDescriptor)
+    assert isinstance(child.id, int) and child.id == 44

@@ -73,7 +73,7 @@ class Client:
             timeout=30.0,
             transport=transport,
             # TODO: let people set their own UA for this
-            headers={'User-Agent': f'xivapi/{VERSION}'},
+            headers={'User-Agent': f'xivapy/{VERSION}'},
             limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
         )
         self.game_version = game_version
