@@ -135,6 +135,7 @@ class Model(BaseModel):
         """Pydantic's hooked __init_subclass__; used to add QueryDescriptors to QueryField fields."""
         super().__pydantic_init_subclass__(**kwargs)
 
+        repaired = False
         inherited_mappings: dict[str, QueryDescriptor] = getattr(
             cls, '__querydescriptor_mappings__', {}
         )
@@ -167,6 +168,27 @@ class Model(BaseModel):
                     query_descriptor = QueryDescriptor(field_name, xivapi_field)
                     new_mappings[field_name] = query_descriptor
                     setattr(cls, field_name, query_descriptor)
+                # If we already have one, let's fix it so we don't clobber anything during the
+                # mappings creation, below.
+                # https://github.com/pydantic/pydantic/issues/6966
+                else:
+                    # Find the owner of the field's mapping
+                    for base in cls.__mro__:
+                        base_fields = base.__dict__.get('__annotations__', {})
+                        if field_name not in base_fields:
+                            continue
+                        parent_model_fields = getattr(base, 'model_fields', {})
+                        parent_info = parent_model_fields.get(field_name)
+                        if parent_info is not None and isinstance(
+                            parent_info.default, QueryField
+                        ):
+                            cls.model_fields[field_name].default = parent_info.default
+                            repaired = True
+                            break
+
+        # This is required if we had to prevent clobbering
+        if repaired:
+            cls.model_rebuild(force=True)
 
         # as a note, this doesn't allow field shadowing - last one overwrites.
         cls.__querydescriptor_mappings__ = {**inherited_mappings, **new_mappings}
